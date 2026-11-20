@@ -7,9 +7,13 @@ import logging
 import os
 import signal
 
-from aiogram import Bot
+from aiogram import Bot, Router
 from aiogram.client.session.aiohttp import AiohttpSession
 
+from app.bot.child_time import TimeApi
+from app.bot.child_time import build_router as build_child_router
+from app.bot.child_time import set_commands as set_child_commands
+from app.bot.child_time import set_parent_menu
 from app.bot.ui import BOT_COMMANDS, dispatcher
 from app.config import Settings, http_client
 from app.jobs.scheduler import Scheduler
@@ -74,11 +78,29 @@ async def run() -> None:
                         await bot.set_my_commands(BOT_COMMANDS)
                     except Exception as exc:
                         logger.warning("bot.menu failed error=%s", type(exc).__name__)
+                    first_routers: tuple[Router, ...] = ()
+                    if settings.parent_ctl_url and settings.parent_ctl_token:
+                        await set_child_commands(bot, settings.child_chats, BOT_COMMANDS)
+                        if settings.parent_ctl_app_url:
+                            await set_parent_menu(
+                                bot,
+                                settings.parent_ctl_app_parents or settings.allowed_chats,
+                                settings.parent_ctl_app_url,
+                            )
+                        first_routers = (
+                            build_child_router(
+                                settings,
+                                TimeApi(
+                                    settings.parent_ctl_url,
+                                    settings.parent_ctl_token.get_secret_value(),
+                                ),
+                            ),
+                        )
                     tasks.append(
                         asyncio.create_task(
-                            dispatcher(settings, sync, db, reports, selection).start_polling(
-                                bot, handle_signals=False
-                            )
+                            dispatcher(
+                                settings, sync, db, reports, selection, first_routers
+                            ).start_polling(bot, handle_signals=False)
                         )
                     )
                 logger.info("app.started mode=%s", "worker" if settings.worker_only else "telegram")

@@ -31,3 +31,16 @@ def test_report_format_rejects_typo() -> None:
         pytest.raises(MeshConfigError, match="REPORT_FORMAT"),
     ):
         Settings.load()
+
+
+def test_mini_app_parents_are_a_list_of_private_ids() -> None:
+    env = {"WORKER_ONLY": "true", "PARENT_CTL_APP_PARENTS": "322, 146"}
+    with patch("app.config.load_dotenv"), patch.dict(os.environ, env, clear=True):
+        assert Settings.load().parent_ctl_app_parents == frozenset({322, 146})
+    for bad in ("abc", "-100"):
+        with (
+            patch("app.config.load_dotenv"),
+            patch.dict(os.environ, {**env, "PARENT_CTL_APP_PARENTS": bad}, clear=True),
+            pytest.raises(MeshConfigError, match="PARENT_CTL_APP_PARENTS"),
+        ):
+            Settings.load()

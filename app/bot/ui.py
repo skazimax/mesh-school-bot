@@ -104,6 +104,7 @@ def dispatcher(
     db: Database,
     reports: ReportService,
     selection: SelectionService,
+    first_routers: tuple[Router, ...] = (),
 ) -> Dispatcher:
     router = Router()
 
@@ -561,5 +562,5 @@ def dispatcher(
             await message.answer("Не удалось выполнить команду. Попробуйте позже.")
 
     result = Dispatcher()
-    result.include_router(router)
+    result.include_routers(*first_routers, router)
     return result
