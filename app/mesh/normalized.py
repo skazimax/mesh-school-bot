@@ -60,6 +60,13 @@ class MobileMeshClient:
     async def ensure_auth(self) -> None:
         async with self.lock:
             state = self.store.load()
+            # web-login run while the bot is up rewrites auth.json; pick its token up
+            # instead of using the one loaded at startup until the next restart.
+            if state.mesh_access_token:
+                token = state.mesh_access_token.get_secret_value()
+                if token != self.raw.token:
+                    self.raw.token = token
+                    self.generation += 1
             from time import time
 
             # An hour ahead leaves syncs to retry while MESH has short outages.

@@ -101,3 +101,21 @@ async def test_unknown_current_period_never_uses_all_year_average(tmp_path: Path
         )
     assert averages[0].period_id == "unknown"
     assert averages[0].average is None
+
+
+async def test_token_rewritten_by_web_login_is_used_without_restart(tmp_path: Path) -> None:
+    store = AuthStore(tmp_path / "auth.json")
+    store.save(AuthState(mesh_access_token=SecretStr("old"), activated=True))
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers.get("Auth-Token"))
+        return httpx.Response(200, json={"payload": []})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        mesh = MobileMeshClient(Transport(http), store)
+        store.save(AuthState(mesh_access_token=SecretStr("new"), activated=True))
+        student = Student(id="2", profile_id="1", name="Test")
+        today = date(2026, 9, 18)
+        await mesh.get_marks(student, today, today)
+    assert seen and set(seen) == {"new"}
